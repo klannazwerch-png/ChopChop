@@ -5,6 +5,9 @@
 <title>Chop Chop</title>
 <meta name="claude:search" content="Chop Chop ist eine Einkaufsliste mit Rezeptsammlung. Man hakt Artikel ab, legt Rezepte an und überträgt ihre Zutaten auf die Liste. Modernes Design wie ein Kunstplakat mit geometrischen Zeichnungen, Kobaltblau und Tomatenrot.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#FBFAF6">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap">
 <style>
 *{box-sizing:border-box}
@@ -73,25 +76,59 @@ nav button[aria-current=page]::before{background:var(--red)}
 .num{width:34px;height:34px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:17px 17px 0 17px;background:#DCE3F7;font-weight:700}
 .step:nth-of-type(4n+2) .num{background:#F3B7B0}.step:nth-of-type(4n+3) .num{background:#9DBFA8}.step:nth-of-type(4n) .num{background:#F2B134}
 .part{font-size:16px;font-weight:600;margin:18px 0 8px}
+#login{max-width:420px;margin:0 auto;padding:60px 24px}
+#login[hidden],footer[hidden],main[hidden]{display:none}
+.link{display:block;margin:28px auto 0;border:0;background:none;font:inherit;font-size:14px;text-decoration:underline;color:var(--ink)}
 </style>
 </head>
 <body>
-<main id="view"></main>
-<footer>
+<form id="login" hidden><div class="hero"><h1>Chop Chop</h1><p>Bitte anmelden</p></div>
+<label>E-Mail<input id="mail" type="email" autocomplete="username" required></label>
+<label>Passwort<input id="pw" type="password" autocomplete="current-password" required></label>
+<p role="alert" id="loginmsg"></p><button class="btn">Anmelden</button></form>
+<main id="view" hidden></main>
+<footer hidden>
 <form id="add"><input id="new" aria-label="Artikel hinzufügen" placeholder="z. B. 2 l Milch" autocomplete="off"><button class="btn" aria-label="Hinzufügen">+</button></form>
 <nav><button type="button" data-go="list">Liste</button><button type="button" data-go="recipes">Rezepte</button></nav>
 </footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
-<script>
-const KEY='einkauf-v1';
-const start={items:[],recipes:[{id:'r1',title:'Spaghetti Pomodoro',ings:['250 g Spaghetti','500 g Tomaten','2 EL Olivenöl','1 Zwiebel','2 Zehen Knoblauch','50 g Parmesan'],steps:'Zwiebel und Knoblauch anbraten, Tomaten dazugeben und köcheln lassen. Nudeln kochen und mischen.'}]};
-let S=start;
-try{S=JSON.parse(localStorage.getItem(KEY))||start}catch(e){}
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+const app=initializeApp({
+  apiKey:"AIzaSyC5mWhUjB4S7xqlcudCYGY8JuNNMYqE5zE",
+  authDomain:"chop-chop-4ad16.firebaseapp.com",
+  projectId:"chop-chop-4ad16",
+  storageBucket:"chop-chop-4ad16.firebasestorage.app",
+  messagingSenderId:"173954037161",
+  appId:"1:173954037161:web:a3dace85552828ea4780b8"
+});
+const auth=getAuth(app);
+const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+const KEY='chopchop-sort';
+const COLLS=['items','recipes'];
+let S={items:[],recipes:[],sort:'az'};
+try{S.sort=localStorage.getItem(KEY)||'az'}catch(e){}
+const seen={items:{},recipes:{}};
 let view={name:'list'},off={},draft={title:'',ings:'',steps:''},armed=false,msg='',q='';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+function save(){
+  try{localStorage.setItem(KEY,S.sort)}catch(e){}
+  const batch=writeBatch(db);let n=0;
+  for(const c of COLLS){
+    const now={};
+    for(const x of S[c]){
+      now[x.id]=JSON.stringify(x);
+      if(seen[c][x.id]!==now[x.id]){batch.set(doc(db,c,x.id),x);n++}
+    }
+    for(const id in seen[c])if(!(id in now)){batch.delete(doc(db,c,id));n++}
+    seen[c]=now;
+  }
+  if(n)batch.commit().catch(()=>alert('Speichern hat nicht geklappt. Bitte die App neu laden.'));
+}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 function parse(line){
@@ -103,7 +140,7 @@ function addItem(line,rid){
   if(!p.name)return;
   let it=S.items.find(i=>!i.done&&i.name.toLowerCase()===p.name.toLowerCase()&&i.unit.toLowerCase()===p.unit.toLowerCase()&&(i.qty===null)===(p.qty===null));
   if(it){if(p.qty!==null)it.qty+=p.qty}
-  else{it={id:uid(),name:p.name,unit:p.unit,qty:p.qty,done:false,recipes:[]};S.items.push(it)}
+  else{it={id:uid(),name:p.name,unit:p.unit,qty:p.qty,done:false,recipes:[],t:Date.now()+Math.random()};S.items.push(it)}
   if(rid&&!it.recipes.includes(rid))it.recipes.push(rid);
 }
 const amount=i=>i.qty===null?'':(Math.round(i.qty*1000)/1000).toLocaleString('de-DE',{maximumFractionDigits:3})+' '+i.unit;
@@ -131,12 +168,13 @@ function render(){
   document.querySelectorAll('nav button').forEach(b=>{const on=(b.dataset.go==='list')===(view.name==='list');on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
   if(view.name==='list'){
     const rows=[...S.items].sort((a,b)=>a.done-b.done).map(i=>`<div class="row ${i.done?'done':''} ${popped===i.id?'pop':''}"><button class="tick" data-tick="${i.id}" aria-pressed="${i.done}" aria-label="${esc(i.name)} abhaken"><span>${i.done?'✓':''}</span></button>${icon(i.name)}<div class="grow"><div class="name">${esc(i.name)}</div>${i.recipes.map(id=>{const r=S.recipes.find(x=>x.id===id);return r?`<button class="tag" data-open="${r.id}">${esc(r.title)}</button>`:''}).join('')}</div><span class="qty">${esc(amount(i))}</span></div>`).join('');
-    v.innerHTML=`${hero('Chop Chop',(n=>n?'Noch '+n+(n===1?' Ding':' Dinge'):S.items.length?'Alles im Korb':'Was fehlt?')(S.items.filter(i=>!i.done).length))}${rows||'<p>Die Liste ist leer. Tippe unten etwas ein oder übernimm Zutaten aus einem Rezept.</p>'}${S.items.some(i=>i.done)?'<button class="btn ghost" data-act="clear">Abgehakte entfernen</button>':''}`;
+    v.innerHTML=`${hero('Chop Chop',(n=>n?'Noch '+n+(n===1?' Ding':' Dinge'):S.items.length?'Alles im Korb':'Was fehlt?')(S.items.filter(i=>!i.done).length))}${rows||'<p>Die Liste ist leer. Tippe unten etwas ein oder übernimm Zutaten aus einem Rezept.</p>'}${S.items.some(i=>i.done)?'<button class="btn ghost" data-act="clear">Abgehakte entfernen</button>':''}<button class="link" data-act="logout">Abmelden</button>`;
   }else if(view.name==='recipes'){
     v.innerHTML=`${hero('Rezepte','Was kochen wir heute?')}<input id="q" type="search" aria-label="Rezepte suchen" placeholder="Name oder Zutat suchen" value="${esc(q)}"><select id="sort" aria-label="Sortierung"><option value="az">Name A–Z</option><option value="new">Neueste zuerst</option><option value="few">Wenigste Zutaten</option></select><div id="cards"></div><button class="btn" data-act="new">+ Rezept hinzufügen</button>`;
     $('sort').value=S.sort||'az';cards();
   }else if(view.name==='recipe'){
     const r=S.recipes.find(x=>x.id===view.id);
+    if(!r){view={name:'recipes'};return render()}
     const n=r.ings.filter((x,k)=>!off[k]).length;
     v.innerHTML=`<button class="back" data-go="recipes">‹ Zurück</button>${hero(esc(r.title),'Abwählen, was ihr schon habt')}${r.ings.map((x,k)=>`<div class="row"><button class="tick" data-ing="${k}" aria-pressed="${!off[k]}" aria-label="${esc(x)}"><span>${off[k]?'':'✓'}</span></button>${icon(x)}<span class="grow">${esc(x)}</span></div>`).join('')}<button class="btn" data-act="transfer" ${n?'':'disabled'}>${n} Zutaten auf die Liste</button><h2>Zubereitung</h2>${stepBlocks(r.steps)}<button class="btn ghost" data-act="remove">${armed?'Wirklich löschen?':'Rezept löschen'}</button>`;
   }else{
@@ -162,6 +200,7 @@ document.addEventListener('click',e=>{
   else if(d.ing){off[d.ing]=!off[d.ing];render()}
   else if(d.act==='clear'){S.items=S.items.filter(i=>!i.done);save();render()}
   else if(d.act==='new')go('new');
+  else if(d.act==='logout')signOut(auth);
   else if(d.act==='transfer'){S.recipes.find(x=>x.id===view.id).ings.forEach((x,k)=>{if(!off[k])addItem(x,view.id)});save();go('list')}
   else if(d.act==='remove'){
     if(!armed){armed=true;render();return}
@@ -171,11 +210,16 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;cards()}if(e.target.id in draft)draft[e.target.id]=e.target.value});
 document.addEventListener('submit',e=>{
   e.preventDefault();
+  if(e.target.id==='login'){
+    $('loginmsg').textContent='';
+    signInWithEmailAndPassword(auth,$('mail').value.trim(),$('pw').value).catch(()=>$('loginmsg').textContent='Anmeldung hat nicht geklappt. Prüfe E-Mail und Passwort.');
+    return;
+  }
   if(e.target.id==='add'){addItem($('new').value);$('new').value='';save();render()}
   else{
     const ings=draft.ings.split('\n').map(x=>x.trim()).filter(Boolean);
     if(!draft.title.trim()||!ings.length)return;
-    const r={id:uid(),title:draft.title.trim(),ings,steps:draft.steps.trim()};
+    const r={id:uid(),t:Date.now(),title:draft.title.trim(),ings,steps:draft.steps.trim()};
     S.recipes.push(r);draft={title:'',ings:'',steps:''};save();go('recipe',r.id);
   }
 });
@@ -280,9 +324,24 @@ document.addEventListener('change',async e=>{
   }catch(err){msg='Das PDF konnte nicht gelesen werden.'}
   if(view.name==='new')render();
 });
-function boot(d){if(d&&d.view){view=d.view;draft=d.draft;off=d.off;q=d.q||''}render()}
-window.claude?.hot?.snapshot(()=>({view,draft,off,q}));
-window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+let stop=[];
+function show(signedIn){
+  $('login').hidden=signedIn;$('view').hidden=!signedIn;document.querySelector('footer').hidden=!signedIn;
+}
+onAuthStateChanged(auth,user=>{
+  stop.forEach(f=>f());stop=[];
+  show(!!user);
+  if(!user){for(const c of COLLS){S[c]=[];seen[c]={}}view={name:'list'};return}
+  $('pw').value='';
+  render();
+  stop=COLLS.map(c=>onSnapshot(collection(db,c),snap=>{
+    S[c]=snap.docs.map(d=>d.data()).sort((a,b)=>a.t-b.t);
+    seen[c]=Object.fromEntries(S[c].map(x=>[x.id,JSON.stringify(x)]));
+    // Beim Tippen nichts neu aufbauen
+    if(view.name==='recipes'&&$('cards')){cards();return}
+    if(view.name!=='new')render();
+  },()=>{show(false);$('loginmsg').textContent='Dieses Konto hat keinen Zugriff.'}));
+});
 </script>
 </body>
 </html>

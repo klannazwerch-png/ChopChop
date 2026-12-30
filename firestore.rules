@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Nur diese beiden Konten. Die IDs stehen in der Konsole unter Authentication > Users.
+    function isUs() {
+      return request.auth != null && request.auth.uid in ['UID_1', 'UID_2'];
+    }
+    match /items/{id}   { allow read, write: if isUs(); }
+    match /recipes/{id} { allow read, write: if isUs(); }
+  }
+}
