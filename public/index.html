@@ -328,6 +328,7 @@ let stop=[];
 function show(signedIn){
   $('login').hidden=signedIn;$('view').hidden=!signedIn;document.querySelector('footer').hidden=!signedIn;
 }
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 onAuthStateChanged(auth,user=>{
   stop.forEach(f=>f());stop=[];
   show(!!user);
