@@ -182,7 +182,7 @@ function render(){
     const n=r.ings.filter((x,k)=>!off[k]).length;
     v.innerHTML=`<button class="back" data-go="recipes">‹ Zurück</button>${hero(esc(r.title),'Abwählen, was ihr schon habt')}${r.ings.map((x,k)=>`<div class="row"><button class="tick" data-ing="${k}" aria-pressed="${!off[k]}" aria-label="${esc(x)}"><span>${off[k]?'':'✓'}</span></button>${icon(x)}<span class="grow">${esc(x)}</span></div>`).join('')}<button class="btn" data-act="transfer" ${n?'':'disabled'}>${n} Zutaten auf die Liste</button><h2>Zubereitung</h2>${stepBlocks(r.steps)}<button class="btn ghost" data-act="remove">${armed?'Wirklich löschen?':'Rezept löschen'}</button>`;
   }else{
-    v.innerHTML=`<button class="back" data-go="recipes">‹ Zurück</button>${hero('Neues Rezept','Her mit dem Lieblingsessen!')}<p class="note" role="status">${esc(msg)}</p><label class="btn ghost" style="text-align:center;padding-top:14px">Aus PDF übernehmen<input id="pdf" type="file" accept="application/pdf" hidden></label><label class="btn ghost" style="text-align:center;padding-top:14px">Vom Foto übernehmen<input id="photo" type="file" accept="image/*" multiple hidden></label><form id="linkform"><input id="link" type="url" inputmode="url" aria-label="Link zum Rezept" placeholder="Link zum Rezept einfügen" style="margin-top:16px" required><button class="btn ghost">Vom Link übernehmen</button></form><form id="rform"><label>Name<input id="title" required value="${esc(draft.title)}"></label><label>Zutaten, eine pro Zeile<textarea id="ings" rows="7" required placeholder="250 g Mehl&#10;2 Eier">${esc(draft.ings)}</textarea></label><label>Zubereitung<textarea id="steps" rows="5">${esc(draft.steps)}</textarea></label><button class="btn">Speichern</button></form><p class="ver">Version 4</p>`;
+    v.innerHTML=`<button class="back" data-go="recipes">‹ Zurück</button>${hero('Neues Rezept','Her mit dem Lieblingsessen!')}<p class="note" role="status">${esc(msg)}</p><label class="btn ghost" style="text-align:center;padding-top:14px">Aus PDF übernehmen<input id="pdf" type="file" accept="application/pdf" hidden></label><label class="btn ghost" style="text-align:center;padding-top:14px">Vom Foto übernehmen<input id="photo" type="file" accept="image/*" multiple hidden></label><form id="linkform"><input id="link" type="url" inputmode="url" aria-label="Link zum Rezept" placeholder="Link zum Rezept einfügen" style="margin-top:16px" required><button class="btn ghost">Vom Link übernehmen</button></form><form id="rform"><label>Name<input id="title" required value="${esc(draft.title)}"></label><label>Zutaten, eine pro Zeile<textarea id="ings" rows="7" required placeholder="250 g Mehl&#10;2 Eier">${esc(draft.ings)}</textarea></label><label>Zubereitung<textarea id="steps" rows="5">${esc(draft.steps)}</textarea></label><button class="btn">Speichern</button></form><p class="ver">Version 5</p>`;
   }
 }
 function cards(){
@@ -320,17 +320,21 @@ async function readPdf(file){
 }
 // Foto und Link gehen an die KI; das Ergebnis landet zum Prüfen im Formular.
 let busy=false;
-async function readWithAI(job){
+// spare: Ersatzweg ohne KI, falls sie nicht erreichbar ist.
+async function readWithAI(job,spare){
   if(busy)return;
-  if(!navigator.onLine){msg='Dafür brauchst du Empfang.';render();return}
+  if(!navigator.onLine&&!spare){msg='Dafür brauchst du Empfang.';render();return}
   busy=true;msg='Ich lese das Rezept … das kann bis zu einer Minute dauern.';render();scrollTo(0,0);
   try{
+    if(!navigator.onLine)throw new Error('Kein Empfang.');
     const late=new Promise((_,no)=>setTimeout(()=>no(new Error('Zeit abgelaufen, keine Antwort von der KI.')),60000));
     draft=await Promise.race([import('./ki.js').then(job),late]);
     msg='Bitte prüfe Name, Zutaten und Zubereitung.';
   }catch(err){
     console.error(err);
-    msg=err.message==='kein-rezept'?'Ich habe darin kein Rezept erkannt.':err.message==='seite'?'Diese Seite konnte ich nicht öffnen. Mach stattdessen ein Foto oder Bildschirmfoto.':'Das hat nicht geklappt: '+String(err.message).slice(0,160);
+    const d=spare&&err.message!=='kein-rezept'?await spare().catch(()=>null):null;
+    if(d){draft=d;msg='Ohne KI gelesen, bitte besonders gründlich prüfen.'}
+    else msg=err.message==='kein-rezept'?'Ich habe darin kein Rezept erkannt.':err.message==='seite'?'Diese Seite konnte ich nicht öffnen. Mach stattdessen ein Foto oder Bildschirmfoto.':'Das hat nicht geklappt: '+String(err.message).slice(0,160);
   }
   busy=false;
   if(view.name==='new'){render();scrollTo(0,0)}
@@ -347,12 +351,11 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',async e=>{
   if(e.target.id==='sort'){S.sort=e.target.value;save();cards();return}
   if(e.target.id!=='pdf'||!e.target.files[0])return;
-  try{
-    const pages=await readPdf(e.target.files[0]);
-    if(pages.some(p=>p.length)){draft=split(pages);msg='Bitte prüfe Name, Zutaten und Zubereitung.'}
-    else msg='In diesem PDF steckt kein Text, vermutlich ist es ein Scan oder Foto.';
-  }catch(err){msg='Das PDF konnte nicht gelesen werden.'}
-  if(view.name==='new')render();
+  const file=e.target.files[0];
+  readWithAI(k=>k.fromPdf(app,file),async()=>{
+    const pages=await readPdf(file);
+    return pages.some(p=>p.length)?split(pages):null;
+  });
 });
 let stop=[];
 function show(signedIn){

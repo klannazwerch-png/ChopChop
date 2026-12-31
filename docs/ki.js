@@ -1,4 +1,4 @@
-// Liest Rezepte aus Fotos und Webseiten mit Gemini (Firebase AI Logic).
+// Liest Rezepte aus Fotos, PDFs und Webseiten mit Gemini (Firebase AI Logic).
 const FB='https://www.gstatic.com/firebasejs/13.5.1/';
 const SITE_KEY='6LemiVUuAAAAAPEmqp6LLCC5CZS7a9hcWIc86cMS'; // öffentlich, kein Geheimnis
 const MODEL='gemini-3.5-flash-lite';
@@ -38,6 +38,15 @@ export async function fromPhotos(app,files){
   const model=ai.getGenerativeModel(backend,{model:MODEL,generationConfig:{responseMimeType:'application/json'}});
   const photos=await Promise.all([...files].slice(0,4).map(shrink));
   const res=await model.generateContent([TASK,...photos]);
+  return toDraft(res.response.text());
+}
+
+export async function fromPdf(app,file){
+  if(file.size>14e6)throw new Error('Das PDF ist zu groß (höchstens 14 MB).');
+  const {ai,backend}=await setup(app);
+  const model=ai.getGenerativeModel(backend,{model:MODEL,generationConfig:{responseMimeType:'application/json'}});
+  const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(file)});
+  const res=await model.generateContent([TASK,{inlineData:{mimeType:'application/pdf',data}}]);
   return toDraft(res.response.text());
 }
 
