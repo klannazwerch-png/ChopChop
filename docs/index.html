@@ -79,6 +79,8 @@ nav button[aria-current=page]::before{background:var(--red)}
 .part{font-size:16px;font-weight:600;margin:18px 0 8px}
 #login{max-width:420px;margin:0 auto;padding:60px 24px}
 #login[hidden],footer[hidden],main[hidden]{display:none}
+.note{margin:0;padding:14px 18px;border:2px solid var(--ink);border-radius:20px;background:#FBE9BC;font-weight:600}.note:empty{display:none}
+.ver{text-align:center;font-size:12px;opacity:.5;margin:24px 0 0}
 .out{position:absolute;top:36px;right:0;width:44px;height:44px;padding:10px;border:0;background:none;color:var(--ink);cursor:pointer}
 #view{position:relative}
 </style>
@@ -180,7 +182,7 @@ function render(){
     const n=r.ings.filter((x,k)=>!off[k]).length;
     v.innerHTML=`<button class="back" data-go="recipes">‹ Zurück</button>${hero(esc(r.title),'Abwählen, was ihr schon habt')}${r.ings.map((x,k)=>`<div class="row"><button class="tick" data-ing="${k}" aria-pressed="${!off[k]}" aria-label="${esc(x)}"><span>${off[k]?'':'✓'}</span></button>${icon(x)}<span class="grow">${esc(x)}</span></div>`).join('')}<button class="btn" data-act="transfer" ${n?'':'disabled'}>${n} Zutaten auf die Liste</button><h2>Zubereitung</h2>${stepBlocks(r.steps)}<button class="btn ghost" data-act="remove">${armed?'Wirklich löschen?':'Rezept löschen'}</button>`;
   }else{
-    v.innerHTML=`<button class="back" data-go="recipes">‹ Zurück</button>${hero('Neues Rezept','Her mit dem Lieblingsessen!')}<label class="btn ghost" style="text-align:center;padding-top:14px">Aus PDF übernehmen<input id="pdf" type="file" accept="application/pdf" hidden></label><label class="btn ghost" style="text-align:center;padding-top:14px">Vom Foto übernehmen<input id="photo" type="file" accept="image/*" multiple hidden></label><form id="linkform"><input id="link" type="url" inputmode="url" aria-label="Link zum Rezept" placeholder="Link zum Rezept einfügen" style="margin-top:16px" required><button class="btn ghost">Vom Link übernehmen</button></form><p class="sub" role="status">${esc(msg)}</p><form id="rform"><label>Name<input id="title" required value="${esc(draft.title)}"></label><label>Zutaten, eine pro Zeile<textarea id="ings" rows="7" required placeholder="250 g Mehl&#10;2 Eier">${esc(draft.ings)}</textarea></label><label>Zubereitung<textarea id="steps" rows="5">${esc(draft.steps)}</textarea></label><button class="btn">Speichern</button></form>`;
+    v.innerHTML=`<button class="back" data-go="recipes">‹ Zurück</button>${hero('Neues Rezept','Her mit dem Lieblingsessen!')}<p class="note" role="status">${esc(msg)}</p><label class="btn ghost" style="text-align:center;padding-top:14px">Aus PDF übernehmen<input id="pdf" type="file" accept="application/pdf" hidden></label><label class="btn ghost" style="text-align:center;padding-top:14px">Vom Foto übernehmen<input id="photo" type="file" accept="image/*" multiple hidden></label><form id="linkform"><input id="link" type="url" inputmode="url" aria-label="Link zum Rezept" placeholder="Link zum Rezept einfügen" style="margin-top:16px" required><button class="btn ghost">Vom Link übernehmen</button></form><form id="rform"><label>Name<input id="title" required value="${esc(draft.title)}"></label><label>Zutaten, eine pro Zeile<textarea id="ings" rows="7" required placeholder="250 g Mehl&#10;2 Eier">${esc(draft.ings)}</textarea></label><label>Zubereitung<textarea id="steps" rows="5">${esc(draft.steps)}</textarea></label><button class="btn">Speichern</button></form><p class="ver">Version 4</p>`;
   }
 }
 function cards(){
@@ -321,16 +323,17 @@ let busy=false;
 async function readWithAI(job){
   if(busy)return;
   if(!navigator.onLine){msg='Dafür brauchst du Empfang.';render();return}
-  busy=true;msg='Ich lese das Rezept …';render();
+  busy=true;msg='Ich lese das Rezept … das kann bis zu einer Minute dauern.';render();scrollTo(0,0);
   try{
-    draft=await job(await import('./ki.js'));
+    const late=new Promise((_,no)=>setTimeout(()=>no(new Error('Zeit abgelaufen, keine Antwort von der KI.')),60000));
+    draft=await Promise.race([import('./ki.js').then(job),late]);
     msg='Bitte prüfe Name, Zutaten und Zubereitung.';
   }catch(err){
     console.error(err);
     msg=err.message==='kein-rezept'?'Ich habe darin kein Rezept erkannt.':err.message==='seite'?'Diese Seite konnte ich nicht öffnen. Mach stattdessen ein Foto oder Bildschirmfoto.':'Das hat nicht geklappt: '+String(err.message).slice(0,160);
   }
   busy=false;
-  if(view.name==='new')render();
+  if(view.name==='new'){render();scrollTo(0,0)}
 }
 document.addEventListener('change',e=>{
   if(e.target.id==='photo'&&e.target.files.length){const files=[...e.target.files];readWithAI(k=>k.fromPhotos(app,files))}
