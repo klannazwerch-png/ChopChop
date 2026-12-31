@@ -5,6 +5,7 @@
 <title>Chop Chop</title>
 <meta name="claude:search" content="Chop Chop ist eine Einkaufsliste mit Rezeptsammlung. Man hakt Artikel ab, legt Rezepte an und überträgt ihre Zutaten auf die Liste. Modernes Design wie ein Kunstplakat mit geometrischen Zeichnungen, Kobaltblau und Tomatenrot.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon-round-512.png">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#FBFAF6">
@@ -78,7 +79,8 @@ nav button[aria-current=page]::before{background:var(--red)}
 .part{font-size:16px;font-weight:600;margin:18px 0 8px}
 #login{max-width:420px;margin:0 auto;padding:60px 24px}
 #login[hidden],footer[hidden],main[hidden]{display:none}
-.link{display:block;margin:28px auto 0;border:0;background:none;font:inherit;font-size:14px;text-decoration:underline;color:var(--ink)}
+.out{position:absolute;top:36px;right:0;width:44px;height:44px;padding:10px;border:0;background:none;color:var(--ink);cursor:pointer}
+#view{position:relative}
 </style>
 </head>
 <body>
@@ -168,7 +170,7 @@ function render(){
   document.querySelectorAll('nav button').forEach(b=>{const on=(b.dataset.go==='list')===(view.name==='list');on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
   if(view.name==='list'){
     const rows=[...S.items].sort((a,b)=>a.done-b.done).map(i=>`<div class="row ${i.done?'done':''} ${popped===i.id?'pop':''}"><button class="tick" data-tick="${i.id}" aria-pressed="${i.done}" aria-label="${esc(i.name)} abhaken"><span>${i.done?'✓':''}</span></button>${icon(i.name)}<div class="grow"><div class="name">${esc(i.name)}</div>${i.recipes.map(id=>{const r=S.recipes.find(x=>x.id===id);return r?`<button class="tag" data-open="${r.id}">${esc(r.title)}</button>`:''}).join('')}</div><span class="qty">${esc(amount(i))}</span></div>`).join('');
-    v.innerHTML=`${hero('Chop Chop',(n=>n?'Noch '+n+(n===1?' Ding':' Dinge'):S.items.length?'Alles im Korb':'Was fehlt?')(S.items.filter(i=>!i.done).length))}${rows||'<p>Die Liste ist leer. Tippe unten etwas ein oder übernimm Zutaten aus einem Rezept.</p>'}${S.items.some(i=>i.done)?'<button class="btn ghost" data-act="clear">Abgehakte entfernen</button>':''}<button class="link" data-act="logout">Abmelden</button>`;
+    v.innerHTML=`${hero('Chop Chop',(n=>n?'Noch '+n+(n===1?' Ding':' Dinge'):S.items.length?'Alles im Korb':'Was fehlt?')(S.items.filter(i=>!i.done).length))}${rows||'<p>Die Liste ist leer. Tippe unten etwas ein oder übernimm Zutaten aus einem Rezept.</p>'}${S.items.some(i=>i.done)?'<button class="btn ghost" data-act="clear">Abgehakte entfernen</button>':''}<button class="out" data-act="logout" aria-label="Abmelden" title="Abmelden"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg></button>`;
   }else if(view.name==='recipes'){
     v.innerHTML=`${hero('Rezepte','Was kochen wir heute?')}<input id="q" type="search" aria-label="Rezepte suchen" placeholder="Name oder Zutat suchen" value="${esc(q)}"><select id="sort" aria-label="Sortierung"><option value="az">Name A–Z</option><option value="new">Neueste zuerst</option><option value="few">Wenigste Zutaten</option></select><div id="cards"></div><button class="btn" data-act="new">+ Rezept hinzufügen</button>`;
     $('sort').value=S.sort||'az';cards();

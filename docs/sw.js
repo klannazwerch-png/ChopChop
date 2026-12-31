@@ -1,9 +1,9 @@
 // Sorgt dafür, dass Chop Chop auch ohne Empfang startet.
-const CACHE='chopchop-v1';
+const CACHE='chopchop-v2';
 const FB='https://www.gstatic.com/firebasejs/13.5.1/';
 const PDF='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const FONTS=['https://fonts.googleapis.com/','https://fonts.gstatic.com/'];
-const APP=['./','manifest.json','icon-180.png','icon-512.png',
+const APP=['./','manifest.json','icon-180.png','icon-512.png','icon-round-192.png','icon-round-512.png',
   FB+'firebase-app.js',FB+'firebase-auth.js',FB+'firebase-firestore.js',
   PDF+'pdf.min.js',PDF+'pdf.worker.min.js'];
 
